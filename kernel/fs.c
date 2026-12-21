@@ -440,6 +440,55 @@ bmap(struct inode *ip, uint bn)
     return addr;
   }
 
+  bn -= NINDIRECT;
+  if(bn < NDINDIRECT){
+    uint outer = bn / NINDIRECT;
+    uint inner = bn % NINDIRECT;
+    uint *a2;
+    struct buf *bp2;
+
+    if((addr = ip->addrs[NDIRECT + 1]) == 0){       //outer indirect block
+      addr = balloc(ip->dev);
+      if(addr == 0)
+        return 0;
+
+      ip->addrs[NDIRECT + 1] = addr;
+    }
+
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+
+    if((addr = a[outer]) == 0){       //inner indirect block
+      addr = balloc(ip->dev);
+
+      if(addr == 0){
+        brelse(bp);
+        return 0;
+      }
+
+      a[outer] = addr;
+      log_write(bp);
+    }
+
+    //read inner indirect block
+    bp2 = bread(ip->dev, addr);
+    a2 = (uint*)bp2->data;
+
+    if((addr = a2[inner]) == 0){
+      addr = balloc(ip->dev);
+
+      if(addr != 0){
+        a2[inner] = addr;
+        log_write(bp2);
+      }
+    }
+
+    brelse(bp2);
+    brelse(bp);
+    return addr;
+  }
+  
+
   panic("bmap: out of range");
 }
 
