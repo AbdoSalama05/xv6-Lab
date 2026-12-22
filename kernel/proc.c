@@ -131,7 +131,14 @@ found:
     release(&p->lock);
     return 0;
   }
-
+  //Allocate a USYSCALL page.
+  if((p->usyscall = (struct usyscall *)kalloc()) == 0){
+  freeproc(p);
+  release(&p->lock);
+  return 0;
+  }
+  memset(p->usyscall, 0, PGSIZE); //all=0
+  p->usyscall->pid = p->pid; //copy pid from file to sign
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
   if(p->pagetable == 0){
@@ -158,9 +165,13 @@ freeproc(struct proc *p)
   if(p->trapframe)
     kfree((void*)p->trapframe);
   p->trapframe = 0;
+  if(p->usyscall)               //only if page was allocated
+    kfree((void*)p->usyscall);  //give the memory back
+  p->usyscall = 0; 
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
+
   p->sz = 0;
   p->pid = 0;
   p->parent = 0;
@@ -201,7 +212,13 @@ proc_pagetable(struct proc *p)
     uvmfree(pagetable, 0);
     return 0;
   }
-
+  
+if(mappages(pagetable, USYSCALL, 4096,(uint64)(p->usyscall), PTE_R | PTE_U) < 0){ //read only and user accessible
+  uvmunmap(pagetable, TRAPFRAME, 1, 0); 
+  uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+  uvmfree(pagetable, 0);                 
+  return 0;                              
+}
   return pagetable;
 }
 
@@ -212,6 +229,7 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
+   uvmunmap(pagetable, USYSCALL, 1, 0); //4el el mapping bas
   uvmfree(pagetable, sz);
 }
 
