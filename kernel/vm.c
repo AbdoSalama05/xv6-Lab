@@ -140,15 +140,45 @@ walkaddr(pagetable_t pagetable, uint64 va)
   return pa;
 }
 
-
 #if defined(LAB_PGTBL) || defined(SOL_MMAP) || defined(SOL_COW)
 void
 vmprint(pagetable_t pagetable) {
-  // your code here
-}
+  printf("page table %p\n",pagetable);
+  int Size=512;
+  for(uint64 i = 0; i < Size; i++){
+    pte_t pte = pagetable[i];
+    if((pte & PTE_V) && (pte & (PTE_R|PTE_W|PTE_X)) == 0){
+      pagetable_t child = (pagetable_t)PTE2PA(pte);
+      printf(" ..%p: pte %p pa %p\n",(void*)(i<<PXSHIFT(2)),(void*)pte,child);
+      for(uint64 j=0;j<Size;j++)
+      {
+          pte_t level1_pte = child[j];
+          if((level1_pte & PTE_V) && (level1_pte & (PTE_R|PTE_W|PTE_X)) == 0)
+          { 
+            pagetable_t grandchild = (pagetable_t)PTE2PA(level1_pte);
+            printf(" .. ..%p: pte %p pa %p\n",(void*)(i<<PXSHIFT(2)|j<<PXSHIFT(1)),(void*)level1_pte,grandchild);
+            for (uint64 k=0;k<Size;k++)
+            {
+              pte_t level0_pte = grandchild[k];
+              if((level0_pte & PTE_V))
+              {
+                printf(" .. .. ..%p: pte %p pa %p\n",(void*)(i<<PXSHIFT(2)|j<<PXSHIFT(1)|k<<PXSHIFT(0)),(void*)level0_pte,(void*)PTE2PA(level0_pte));
+              }
+            }
+          }
+            else if(level1_pte & PTE_V)
+            {
+              printf(" .. ..%p: pte %p pa %p\n",(void*)(i<<PXSHIFT(2)|j<<PXSHIFT(1)),(void*)level1_pte,(void*)PTE2PA(level1_pte));
+            }
+          }
+          }
+          else if(pte & PTE_V)
+          {
+            printf(" ..%p: pte %p pa %p\n",(void*)(i<<PXSHIFT(2)),(void*)pte,(void*)PTE2PA(pte));
+          }
+      }
+    }
 #endif
-
-
 
 // add a mapping to the kernel page table.
 // only used when booting.
